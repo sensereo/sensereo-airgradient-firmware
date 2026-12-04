@@ -2,6 +2,8 @@
 
 Date: 2026-12-04. Status: local source import and host validation passed; not a new firmware release.
 
+Follow-up on 2026-12-04: [source review and binary comparison](tls3-build-comparison.md) identified embedded SDK path and build timestamp changes, including assertion-string relocation offsets. This explains observed build differences without establishing hardware acceptance or byte-for-byte reproduction.
+
 Baseline: upstream tag `3.7.1`, commit `326a04e9af79ab8d5c4e073d63d6256619f3355e`.
 
 The three reviewed local patches (MQTT CA/logging, certificate time checks, TLS memory) were applied in order to a fresh checkout. All ten resulting modified/added source and build files match the preserved tls3 candidate byte-for-byte. SDK defaults were regenerated from the pinned SDK seed. Original archives, backups, candidate outputs and device evidence were not moved into the repository.
