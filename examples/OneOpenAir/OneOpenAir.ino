@@ -46,6 +46,7 @@ CC BY-SA 4.0 Attribution-ShareAlike 4.0 International License
 #include "Libraries/airgradient-client/src/common.h"
 #include "LocalServer.h"
 #include "MqttClient.h"
+#include "TlsHeapDiagnostics.h"
 #include "OpenMetrics.h"
 #include "AgSerialCommands.h"
 #include "WebServer.h"
@@ -163,6 +164,9 @@ static void printMeasurements();
 static void mdnsInit(void);
 static void createMqttTask(void);
 static void initMqtt(void);
+static std::atomic<bool> mqttWaitingForClock{false};
+static std::atomic<unsigned long> mqttClockRetryAt{0};
+#include "MqttTlsClock.h"
 static void factoryConfigReset(void);
 static void wdgFeedUpdate(void);
 static void ledBarEnabledUpdate(void);
@@ -436,6 +440,12 @@ void loop() {
     satellites->run();
   }
 
+  // Retry a deferred start without blocking measurements or requiring a reboot.
+  if (mqttWaitingForClock && (millis() - mqttClockRetryAt >= 10000UL)) {
+    mqttClockRetryAt = millis();
+    initMqtt();
+  }
+
   /* Run measurement schedule */
   printMeasurementsSchedule.run();
 
@@ -636,6 +646,7 @@ static void createMqttTask(void) {
 }
 
 static void initMqtt(void) {
+  mqttWaitingForClock = false;
   String mqttUri = configuration.getMqttBrokerUri();
   if (mqttUri.isEmpty()) {
     Serial.println("MQTT is not configured, skipping initialization of MQTT client");
@@ -647,8 +658,15 @@ static void initMqtt(void) {
     return;
   }
 
+  if (mqttUri.startsWith("mqtts://") && !mqttTlsClockReady()) {
+    mqttWaitingForClock = true;
+    mqttClockRetryAt = millis();
+    Serial.println("MQTT TLS waiting for time synchronization");
+    return;
+  }
+
   if (mqttClient.begin(mqttUri)) {
-    Serial.println("Successfully connected to MQTT broker");
+    Serial.println("MQTT client started; waiting for MQTT_EVENT_CONNECTED");
     createMqttTask();
   } else {
     Serial.println("Connection to MQTT broker failed");
@@ -1365,6 +1383,9 @@ void initializeNetwork() {
       ESP.restart();
     }
 
+    // All TLS clients validate dates, including AirGradient HTTP with local MQTT.
+    mqttTlsClockReady();
+
     // Initiate local network configuration
     mdnsInit();
     localServer.begin();
@@ -1810,11 +1831,15 @@ void postUsingWifi() {
 
   String payload =
       measurements.toString(false, fwMode, wifiConnector.RSSI(), fanSpeedPercent, fanRpm);
+  agTlsHeapLog("vendor_https_before_post");
   if (agClient->httpPostMeasures(payload.c_str()) == false) {
+    agTlsHeapLog("vendor_https_post_failed");
     Serial.println();
     Serial.println("Online mode and isPostToAirGradient = true");
     Serial.println();
   }
+
+  agTlsHeapLog("vendor_https_after_post");
 
   // Log current free heap size
   Serial.printf("Free heap: %u\n", ESP.getFreeHeap());

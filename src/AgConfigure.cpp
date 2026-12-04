@@ -603,8 +603,9 @@ void Configuration::defaultConfig(bool persist) {
  *
  */
 void Configuration::printConfig(void) {
-  String cfg = toString();
-  logInfo(cfg);
+  JSONVar redacted = JSON.parse(toString());
+  redacted[jprop_mqttBrokerUrl] = "[redacted]";
+  logInfo(JSON.stringify(redacted));
 }
 
 /**
@@ -926,7 +927,7 @@ bool Configuration::parse(String data, bool isLocal) {
     if (broker.length() <= 255) {
       if (broker != oldBroker) {
         changed = true;
-        configLogInfo(String(jprop_mqttBrokerUrl), oldBroker, broker);
+        configLogInfo(String(jprop_mqttBrokerUrl), "[redacted]", "[redacted]");
         jconfig[jprop_mqttBrokerUrl] = broker;
       }
     } else {
