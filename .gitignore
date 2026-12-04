@@ -8,3 +8,13 @@ build
 logs
 gen_compile_commands.py
 compile_commands.json
+.scratch/
+.venv/
+__pycache__/
+*.pyc
+sdkconfig.*
+!sdkconfig.defaults
+.env
+.env.*
+!.env.example
+*.ino.cpp

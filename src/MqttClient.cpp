@@ -2,6 +2,9 @@
 #include "Libraries/pubsubclient-2.8/src/PubSubClient.h"
 
 #ifdef ESP32
+#include "MqttTrustedCa.h"
+#include "MqttTlsClock.h"
+#include "TlsHeapDiagnostics.h"
 static void __mqtt_event_handler(void *handler_args, esp_event_base_t base,
                                  int32_t event_id, void *event_data);
 #else
@@ -27,14 +30,25 @@ bool MqttClient::begin(String uri) {
     return false;
   }
 
+#ifdef ESP32
+  if (uri.startsWith("mqtts://") && !mqttTlsClockReady()) {
+    logWarning("MQTT TLS deferred until time synchronization");
+    return false;
+  }
+#endif
   this->uri = uri;
-  logInfo("Init uri: " + uri);
+  logInfo("Initializing MQTT client (URI omitted)");
 
 #ifdef ESP32
   /** config esp_mqtt client */
   esp_mqtt_client_config_t config = {
       .uri = this->uri.c_str(),
   };
+
+  if (this->uri.startsWith("mqtts://")) {
+    config.cert_pem = AG_MQTT_ROOT_CA;
+    config.skip_cert_common_name_check = false;
+  }
 
   /** init client */
   client = esp_mqtt_client_init(&config);
@@ -105,7 +119,7 @@ bool MqttClient::begin(String uri) {
       password = String(buf);
 
       logInfo("Username: " + user);
-      logInfo("Password: " + password);
+      logInfo("Password: [redacted]");
     }
 
     if (serverPort == NULL) {
@@ -286,11 +300,16 @@ static void __mqtt_event_handler(void *handler_args, esp_event_base_t base,
 
   int msg_id;
   switch ((esp_mqtt_event_id_t)event_id) {
+  case MQTT_EVENT_BEFORE_CONNECT:
+    agTlsHeapLog("mqtt_before_connect");
+    break;
   case MQTT_EVENT_CONNECTED:
+    agTlsHeapLog("mqtt_connected");
     mqtt->logInfo("MQTT_EVENT_CONNECTED");
     mqtt->_updateConnected(true);
     break;
   case MQTT_EVENT_DISCONNECTED:
+    agTlsHeapLog("mqtt_disconnected");
     mqtt->logInfo("MQTT_EVENT_DISCONNECTED");
     mqtt->_updateConnected(false);
     break;
@@ -303,6 +322,7 @@ static void __mqtt_event_handler(void *handler_args, esp_event_base_t base,
   case MQTT_EVENT_DATA:
     break;
   case MQTT_EVENT_ERROR:
+    agTlsHeapLog("mqtt_error");
     Serial.println("MQTT_EVENT_ERROR");
     if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT) {
       mqtt->logError("Reported from esp-tls: " +
