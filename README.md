@@ -1,6 +1,8 @@
 AirGradient Arduino Library for ESP8266 (Wemos D1 MINI) and ESP32 (ESP32-C3 Mini)
 =====================================================================================================
 
+Sensereo MQTT TLS maintenance based on upstream 3.7.1: [build and validation guide](docs/guides/sensereo-build.md). This fork targets ESP32-C3 OneOpenAir. Imported source is not a new device release.
+
 This is the code for the AirGradient open-source indoor and outdoor air quality monitors with ESP8266 / ESP32-C3 Microcontrollers.
 
 More information on the air quality monitors and kits are available here:
